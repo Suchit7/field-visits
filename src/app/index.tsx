@@ -1,98 +1,150 @@
-import * as Device from 'expo-device';
-import { Platform, StyleSheet } from 'react-native';
+import { Photo, PhotoPicker } from '@/PhotoPicker';
+import { photoUri } from '@/photos';
+import { addLegacyPhoto } from '@/visits';
+import { router } from 'expo-router';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { AppState, FlatList, Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { retry, snapshot, subscribe, Visit } from '@/visits';
+import { Action, green, s } from '@/ui';
 
-import { AnimatedIcon } from '@/components/animated-icon';
-import { HintRow } from '@/components/hint-row';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { WebBadge } from '@/components/web-badge';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
-
-function getDevMenuHint() {
-  if (Platform.OS === 'web') {
-    return <ThemedText type="small">use browser devtools</ThemedText>;
-  }
-  if (Device.isDevice) {
-    return (
-      <ThemedText type="small">
-        shake device or press <ThemedText type="code">m</ThemedText> in terminal
-      </ThemedText>
-    );
-  }
-  const shortcut = Platform.OS === 'android' ? 'cmd+m (or ctrl+m)' : 'cmd+d';
+function Card({ visit, earlier }: { visit: Visit; earlier: boolean }) {
+  const date = new Date(visit.time);
+  const done = visit.status === 'Synced';
   return (
-    <ThemedText type="small">
-      press <ThemedText type="code">{shortcut}</ThemedText>
-    </ThemedText>
+    <View style={[s.box, { marginBottom: 12 }]}>
+      <View style={s.row}>
+        <Text style={[s.label, { flex: 1, fontSize: 19 }]}>{visit.shop}</Text>
+        <Text
+          style={{
+            color: done ? green : '#864710',
+            backgroundColor: done ? '#DEF4E8' : '#FFF0DA',
+            paddingVertical: 5,
+            paddingHorizontal: 10,
+            borderRadius: 20,
+            fontWeight: '600',
+          }}
+        >
+          {done ? '✓ ' : ''}
+          {visit.status}
+        </Text>
+      </View>
+      <Text style={{ color: green, fontWeight: '600' }}>{visit.outcome}</Text>
+      {visit.photo ? (
+        <Photo uri={photoUri(visit.photo)} />
+      ) : (
+        <PhotoPicker onPick={(uri) => addLegacyPhoto(visit.id, uri)} />
+      )}
+      {!!visit.note && <Text style={s.muted}>{visit.note}</Text>}
+      <View style={s.row}>
+        <Text style={s.muted}>
+          {earlier && date.toLocaleDateString() + ' · '}
+          {date.toLocaleTimeString(undefined, {
+            hour: 'numeric',
+            minute: '2-digit',
+          })}
+        </Text>
+        {visit.status === 'Failed' && (
+          <Pressable accessibilityRole="button" onPress={() => retry(visit.id)}>
+            <Text style={s.link}>Retry sync</Text>
+          </Pressable>
+        )}
+      </View>
+    </View>
   );
 }
 
-export default function HomeScreen() {
+export default function Today() {
+  const visits = useSyncExternalStore(subscribe, snapshot, snapshot);
+  const [now, setNow] = useState(new Date());
+  const [earlier, setEarlier] = useState(false);
+  useEffect(() => {
+    const refresh = () => setNow(new Date());
+    const interval = setInterval(refresh, 15000);
+    const sub = AppState.addEventListener('change', refresh);
+    return () => {
+      clearInterval(interval);
+      sub.remove();
+    };
+  }, []);
+  const rows = visits.filter(
+    (v) => (new Date(v.time).toDateString() !== now.toDateString()) === earlier
+  );
+  const count = rows.filter((v) => v.status === 'Synced').length;
   return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
-        <ThemedView style={styles.heroSection}>
-          <AnimatedIcon />
-          <ThemedText type="title" style={styles.title}>
-            Welcome to&nbsp;Expo
-          </ThemedText>
-        </ThemedView>
-
-        <ThemedText type="code" style={styles.code}>
-          get started
-        </ThemedText>
-
-        <ThemedView type="backgroundElement" style={styles.stepContainer}>
-          <HintRow
-            title="Try editing"
-            hint={<ThemedText type="code">src/app/index.tsx</ThemedText>}
-          />
-          <HintRow title="Dev tools" hint={getDevMenuHint()} />
-          <HintRow
-            title="Fresh start"
-            hint={<ThemedText type="code">npm run reset-project</ThemedText>}
-          />
-        </ThemedView>
-
-        {Platform.OS === 'web' && <WebBadge />}
-      </SafeAreaView>
-    </ThemedView>
+    <SafeAreaView style={s.page}>
+      <View style={[s.row, { marginTop: 12 }]}>
+        <Text style={s.muted}>
+          {now.toLocaleDateString(undefined, {
+            weekday: 'short',
+            day: 'numeric',
+            month: 'short',
+          })}
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setEarlier(!earlier)}
+        >
+          <Text style={s.link}>{earlier ? 'Today' : 'Earlier visits'}</Text>
+        </Pressable>
+      </View>
+      <Text style={s.title}>
+        {earlier ? 'Earlier visits' : 'Today’s visits'}
+      </Text>
+      <View
+        style={[
+          s.row,
+          {
+            backgroundColor: '#DDEEE4',
+            padding: 16,
+            borderRadius: 14,
+            marginBottom: 18,
+          },
+        ]}
+      >
+        <Text style={s.label}>{rows.length} logged</Text>
+        <Text style={{ color: green }}>
+          {count} synced · {rows.length - count} waiting
+        </Text>
+      </View>
+      <FlatList
+        key={String(earlier)}
+        data={rows}
+        keyExtractor={(item) => item.id}
+        renderItem={({ item }) => <Card visit={item} earlier={earlier} />}
+        contentContainerStyle={{ flexGrow: 1 }}
+        ListEmptyComponent={
+          <View
+            style={{
+              flex: 1,
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 8,
+            }}
+          >
+            <Text style={[s.label, { fontSize: 20 }]}>
+              {earlier ? 'No earlier visits' : 'No visits yet today'}
+            </Text>
+            {!earlier && (
+              <Text style={s.muted}>
+                Log your first shop visit, even offline.
+              </Text>
+            )}
+          </View>
+        }
+      />
+      {rows.some((v) => v.status === 'Failed') && (
+        <Text style={s.muted}>
+          Saved on this device. Sync will retry automatically.
+        </Text>
+      )}
+      <Action
+        title="＋  Log visit"
+        onPress={() => {
+          setEarlier(false);
+          router.push('/log');
+        }}
+      />
+    </SafeAreaView>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    justifyContent: 'center',
-    flexDirection: 'row',
-  },
-  safeArea: {
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    alignItems: 'center',
-    gap: Spacing.three,
-    paddingBottom: BottomTabInset + Spacing.three,
-    maxWidth: MaxContentWidth,
-  },
-  heroSection: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    gap: Spacing.four,
-  },
-  title: {
-    textAlign: 'center',
-  },
-  code: {
-    textTransform: 'uppercase',
-  },
-  stepContainer: {
-    gap: Spacing.three,
-    alignSelf: 'stretch',
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.four,
-    borderRadius: Spacing.four,
-  },
-});

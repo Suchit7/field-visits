@@ -1,18 +1,56 @@
-import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
-import * as SplashScreen from 'expo-splash-screen';
-import { useColorScheme } from 'react-native';
+import '../bootstrap';
+import { Stack } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect, useState } from 'react';
+import { AppState, Button, Text, View } from 'react-native';
+import { restore, retry } from '@/visits';
 
-import { AnimatedSplashOverlay } from '@/components/animated-icon';
-import AppTabs from '@/components/app-tabs';
-
-SplashScreen.preventAutoHideAsync();
-
-export default function TabLayout() {
-  const colorScheme = useColorScheme();
+export default function Layout() {
+  const [state, setState] = useState('loading');
+  const [reason, setReason] = useState('');
+  useEffect(() => {
+    if (state === 'loading') {
+      try {
+        restore();
+        setState('ready');
+      } catch (error) {
+        console.warn('Visit storage failed to start', error);
+        setReason(error instanceof Error ? error.message : String(error));
+        setState('error');
+      }
+    }
+    if (state !== 'ready') return;
+    const sync = () => {
+      if (AppState.currentState === 'active') void retry();
+    };
+    void retry();
+    const interval = setInterval(sync, 30000);
+    const listener = AppState.addEventListener('change', sync);
+    return () => {
+      clearInterval(interval);
+      listener.remove();
+    };
+  }, [state]);
+  if (state === 'error')
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+        <Text>Couldn’t load saved visits.</Text>
+        <Text selectable style={{ padding: 16, textAlign: 'center' }}>
+          {reason}
+        </Text>
+        <Button title="Try again" onPress={() => setState('loading')} />
+      </View>
+    );
+  if (state !== 'ready') return null;
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <AnimatedSplashOverlay />
-      <AppTabs />
-    </ThemeProvider>
+    <>
+      <StatusBar style="dark" />
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          contentStyle: { backgroundColor: '#F4F6F2' },
+        }}
+      />
+    </>
   );
 }
