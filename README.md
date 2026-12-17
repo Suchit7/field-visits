@@ -39,8 +39,14 @@ The in-memory fake server delays each request by 300–1500 ms and randomly reje
 
 ## What I'd do next
 
+- **Real backend with an idempotency key.** Send each visit to a real API with its UUID in an `Idempotency-Key` header, so the server ignores repeats even after a restart. The fake server only remembers IDs until the app closes.
+- **Back off between retries.** Replace the fixed 30-second retry with growing delays (2s, 4s, 8s… up to a few minutes) plus a little randomness, so many phones coming back online don't all hit the server at once.
+- **Sync in the background.** Use Expo's background task support so waiting visits sync even when the agent never reopens the app.
+- **Upload photos and tell temporary errors from permanent ones.** Compress each photo and upload it separately after the visit syncs. Add a `Rejected` status for errors that retrying won't fix (for example, the server refuses bad data), so those stop retrying and the agent can see them.
+
 ## One thing I'd change
+`visits.ts` does three jobs: it holds the list the screens show, saves new visits, and runs the sync queue. I'd split the sync queue into its own file, so it can be read and tested on its own and the saving code stays simple.
+
 
 ## How I used Codex
-
-## Screen recording
+Codex first used JSON files and you moved it to SQLite. It wrote a migration you didn't need, and you removed it. The first sync sent nothing, and you replaced it with a fake server. The photo was required, and you made it optional. Then say how you checked the work: tests, breaking the duplicate check on purpose, and the airplane-mode check on a device.
