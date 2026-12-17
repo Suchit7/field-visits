@@ -1,9 +1,16 @@
-import { Photo, PhotoPicker } from '@/PhotoPicker';
+import { isSimulatedOffline, setSimulatedOffline } from '@/fakeServer';
+import { Photo } from '@/PhotoPicker';
 import { photoUri } from '@/photos';
-import { addLegacyPhoto } from '@/visits';
 import { router } from 'expo-router';
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { AppState, FlatList, Pressable, Text, View } from 'react-native';
+import {
+  AppState,
+  FlatList,
+  Pressable,
+  Switch,
+  Text,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { retry, snapshot, subscribe, Visit } from '@/visits';
 import { Action, green, s } from '@/ui';
@@ -13,8 +20,8 @@ function Card({ visit, earlier }: { visit: Visit; earlier: boolean }) {
   const done = visit.status === 'Synced';
   return (
     <View style={[s.box, { marginBottom: 12 }]}>
+      <Text style={[s.label, { fontSize: 19 }]}>{visit.shop}</Text>
       <View style={s.row}>
-        <Text style={[s.label, { flex: 1, fontSize: 19 }]}>{visit.shop}</Text>
         <Text
           style={{
             color: done ? green : '#864710',
@@ -25,16 +32,16 @@ function Card({ visit, earlier }: { visit: Visit; earlier: boolean }) {
             fontWeight: '600',
           }}
         >
-          {done ? '✓ ' : ''}
-          {visit.status}
+          {done
+            ? '✓ Synced'
+            : visit.status === 'Syncing'
+            ? 'Syncing…'
+            : 'Saved · waiting to sync'}
         </Text>
       </View>
+      {!!visit.syncError && <Text style={s.muted}>{visit.syncError}</Text>}
       <Text style={{ color: green, fontWeight: '600' }}>{visit.outcome}</Text>
-      {visit.photo ? (
-        <Photo uri={photoUri(visit.photo)} />
-      ) : (
-        <PhotoPicker onPick={(uri) => addLegacyPhoto(visit.id, uri)} />
-      )}
+      {visit.photo && <Photo uri={photoUri(visit.photo)} />}
       {!!visit.note && <Text style={s.muted}>{visit.note}</Text>}
       <View style={s.row}>
         <Text style={s.muted}>
@@ -44,9 +51,9 @@ function Card({ visit, earlier }: { visit: Visit; earlier: boolean }) {
             minute: '2-digit',
           })}
         </Text>
-        {visit.status === 'Failed' && (
+        {(visit.status === 'Failed' || visit.status === 'Pending') && (
           <Pressable accessibilityRole="button" onPress={() => retry(visit.id)}>
-            <Text style={s.link}>Retry sync</Text>
+            <Text style={s.link}>Retry now</Text>
           </Pressable>
         )}
       </View>
@@ -57,6 +64,7 @@ function Card({ visit, earlier }: { visit: Visit; earlier: boolean }) {
 export default function Today() {
   const visits = useSyncExternalStore(subscribe, snapshot, snapshot);
   const [now, setNow] = useState(new Date());
+  const [offline, setOffline] = useState(isSimulatedOffline);
   const [earlier, setEarlier] = useState(false);
   useEffect(() => {
     const refresh = () => setNow(new Date());
@@ -106,6 +114,23 @@ export default function Today() {
         <Text style={{ color: green }}>
           {count} synced · {rows.length - count} waiting
         </Text>
+      </View>
+      <View style={[s.row, { marginBottom: 8, flexWrap: 'wrap' }]}>
+        <View style={s.row}>
+          <Switch
+            accessibilityLabel="Simulate offline"
+            value={offline}
+            onValueChange={(value) => {
+              setSimulatedOffline(value);
+              setOffline(value);
+              if (!value) void retry();
+            }}
+          />
+          <Text style={s.label}>Simulate offline</Text>
+        </View>
+        <Pressable accessibilityRole="button" onPress={() => void retry()}>
+          <Text style={s.link}>Sync now</Text>
+        </Pressable>
       </View>
       <FlatList
         key={String(earlier)}

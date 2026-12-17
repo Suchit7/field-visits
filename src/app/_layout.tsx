@@ -1,9 +1,8 @@
-import '../bootstrap';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { AppState, Button, Text, View } from 'react-native';
-import { restore, retry } from '@/visits';
+import { restore, retry, watchNetwork } from '@/visits';
 
 export default function Layout() {
   const [state, setState] = useState('loading');
@@ -24,9 +23,11 @@ export default function Layout() {
       if (AppState.currentState === 'active') void retry();
     };
     void retry();
+    const unsubscribe = watchNetwork();
     const interval = setInterval(sync, 30000);
     const listener = AppState.addEventListener('change', sync);
     return () => {
+      unsubscribe();
       clearInterval(interval);
       listener.remove();
     };

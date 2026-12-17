@@ -18,7 +18,7 @@ export function PhotoPicker({
   onPick,
 }: {
   uri?: string;
-  onPick: (uri: string) => void | Promise<void>;
+  onPick: (uri: string) => void;
 }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -37,7 +37,7 @@ export function PhotoPicker({
       const result = camera
         ? await Picker.launchCameraAsync(options)
         : await Picker.launchImageLibraryAsync(options);
-      if (!result.canceled) await onPick(result.assets[0].uri);
+      if (!result.canceled) onPick(result.assets[0].uri);
     } catch (error) {
       setError(
         error instanceof Error
@@ -50,7 +50,7 @@ export function PhotoPicker({
   }
   return (
     <View>
-      <Text style={s.label}>Visit photo (required)</Text>
+      <Text style={s.label}>Visit photo (optional)</Text>
       {!!uri && <Photo uri={uri} />}
       <View style={s.row}>
         <Pressable
@@ -68,6 +68,15 @@ export function PhotoPicker({
           <Text style={s.link}>Choose photo</Text>
         </Pressable>
       </View>
+      {!!uri && (
+        <Pressable
+          accessibilityRole="button"
+          disabled={busy}
+          onPress={() => onPick('')}
+        >
+          <Text style={s.link}>Remove photo</Text>
+        </Pressable>
+      )}
       {!!error && (
         <Text accessibilityRole="alert" style={{ color: '#A2341D' }}>
           {error}

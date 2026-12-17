@@ -1,35 +1,23 @@
-import * as FS from 'expo-file-system/legacy';
-
-function folder() {
-  if (!FS.documentDirectory) throw new Error('Photo directory unavailable.');
-  return FS.documentDirectory + 'visit-photos/';
-}
+import { Directory, File, Paths } from 'expo-file-system';
 
 export function photoUri(name: string) {
-  return folder() + name;
+  return new File(Paths.document, 'visit-photos', name).uri;
 }
 
 export async function copyPhoto(id: string, uri: string) {
-  const dir = folder();
-  if (!(await FS.getInfoAsync(dir)).exists) {
-    await FS.makeDirectoryAsync(dir, { intermediates: true });
-  }
-  const extension =
-    uri.split(/[?#]/)[0].match(/\.[a-z0-9]{2,5}$/i)?.[0] ?? '.jpg';
-  const name = id + '-' + Date.now() + extension;
-  const to = photoUri(name);
-  // Android content providers don't always expose the original byte count.
-  const source = uri.startsWith('file:') ? await FS.getInfoAsync(uri) : null;
-  if (source && !source.exists)
-    throw new Error('Please select the photo again.');
+  const dir = new Directory(Paths.document, 'visit-photos');
+  dir.create({ idempotent: true });
+  const source = new File(uri);
+  const name = id + (source.extension || '.jpg');
+  const target = new File(dir, name);
+  // Android content providers may not expose the original byte count.
+  const expected = uri.startsWith('file:') ? source.size : 0;
   try {
-    await FS.copyAsync({ from: uri, to });
-    const saved = await FS.getInfoAsync(to);
+    await source.copy(target);
     if (
-      !saved.exists ||
-      saved.isDirectory ||
-      !(saved.size > 0) ||
-      (source?.exists && source.size > 0 && saved.size !== source.size)
+      !target.exists ||
+      !target.size ||
+      (expected > 0 && target.size !== expected)
     ) {
       throw new Error(
         'Photo copy was incomplete. Please select the photo again.'
@@ -37,14 +25,15 @@ export async function copyPhoto(id: string, uri: string) {
     }
     return name;
   } catch (error) {
-    await removePhoto(name);
+    removePhoto(name);
     throw error;
   }
 }
 
-export async function removePhoto(name: string) {
+export function removePhoto(name: string) {
   try {
-    await FS.deleteAsync(photoUri(name), { idempotent: true });
+    const photo = new File(photoUri(name));
+    if (photo.exists) photo.delete();
   } catch (error) {
     console.warn('Could not remove unfinished photo', error);
   }

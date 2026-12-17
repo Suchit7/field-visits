@@ -31,7 +31,6 @@ export default function Log() {
     if (saving.current) return;
     if (!shop.trim() || !outcome)
       return setError('Enter the shop name and choose an outcome.');
-    if (!photo) return setError('Take or choose a visit photo before saving.');
     saving.current = true;
     setBusy(true);
     setError('');
